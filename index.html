@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Family Wealth Planner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a2540">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+/* VOICE: calm, exact family money ledger
+   IDEA: a passbook app — dashboard, scheme register, settings
+   PICTURE: KPI strip + growth chart (in hand vs real value)
+   COLOUR+TYPE: deep sea #0a2540, sky #8fd3ff, signal pink #ff5c8a; Hanken Grotesk
+   LAYOUT: sticky nav, page per hash, big centred dialog for add/edit */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7fb,#06182c);--card:light-dark(#fff,#0d2440);--ink:light-dark(#0a2540,#e8f1fb);--mute:light-dark(#52657d,#93a8c2);--line:light-dark(#d9e2ee,#1d3a5c);--sea:#0a2540;--sky:#8fd3ff;--pink:#ff5c8a;--good:light-dark(#0a7a55,#5fe0a8);--bad:light-dark(#c2264f,#ff8aa8);--in:light-dark(#f7f9fc,#0a1e36);--c1:light-dark(#1a6fd1,#8fd3ff);--c2:#ff5c8a;--c3:light-dark(#9aa9bb,#5d7591)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,36px) max(5vw,16px)}.wrap{max-width:1240px;margin:auto}
+h1,h2,h3{margin:0;line-height:1.1;text-wrap:balance}h2{font-size:22px;font-weight:600}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}.scroll{overflow-x:auto}
+button,select,input{font:inherit;color:inherit}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--ink)}.btn.pri{background:var(--pink);border-color:var(--pink);color:#fff}.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+input,select{min-height:44px;font-size:16px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--in);width:100%}
+.note{font-size:13px;color:var(--mute);margin:0}.good{color:var(--good)}.bad{color:var(--bad)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+[data-page][hidden]{display:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+nav.nav{position:sticky;top:0;z-index:5;background:var(--sea);color:#fff;padding:0 max(5vw,16px)}
+.nv{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-height:60px}
+.brand{font-weight:700;font-size:18px;margin-right:auto;white-space:nowrap}
+.nv a{color:#b9cde3;text-decoration:none;padding:8px 12px;border-radius:9px;font-weight:600;min-height:40px;display:inline-flex;align-items:center}
+.nv a[aria-current=page]{background:#173a61;color:#fff}.nv a:hover{color:#fff}
+.nv select{width:auto;min-height:40px;background:#0d2c4d;border-color:#1d3a5c;color:#fff}
+@media(max-width:600px){.brand{width:100%}}
+</style>
+<nav class="nav"><div class="nv">
+ <span class="brand">Family Wealth Planner</span>
+ <a href="#dashboard" data-nav="dashboard">Dashboard</a><a href="#schemes" data-nav="schemes">Schemes</a><a href="#settings" data-nav="settings">Settings</a>
+ <select id="theme" aria-label="Theme"><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
+ <button class="btn pri sm" data-a="add">+ Add scheme</button>
+</div></nav>
+<div class="wrap" style="padding:0 max(5vw,16px)"><div id="msg" class="note" role="status" style="min-height:1.6em;padding-top:8px"></div></div>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kpi span{font-size:14px;color:var(--mute)}.kpi b{display:block;font-size:clamp(22px,2.6vw,32px);font-weight:600}.kpi small{font-size:13px;color:var(--mute)}
+.kpi.hi{background:var(--sea);border-color:var(--sea);color:#fff}.kpi.hi span,.kpi.hi small{color:#b9cde3}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-top:16px}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.lg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin:6px 0 10px}.lg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.rows{display:grid;gap:10px}.rw{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.rw .tr{height:14px;background:var(--in);border-radius:7px;overflow:hidden;position:relative}.rw .br{height:100%;border-radius:7px;background:var(--c1)}
+.rw .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.ph p{margin:4px 0 0}
+</style>
+<main data-page="dashboard" class="band"><div class="wrap">
+ <div class="ph"><div><h2>Dashboard</h2><p class="note" id="cmp"></p></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="xCsv">CSV</button><button class="btn sm" id="xXls">Excel</button><button class="btn sm" id="xPdf">PDF / Print</button></div></div>
+ <div class="kpis" id="kpis"></div>
+ <div class="grid2">
+  <div class="panel"><h3>Growth over time</h3><div class="lg"><span><i style="background:var(--c1)"></i>In hand</span><span><i style="background:var(--c2)"></i>Real value (start-year ₹)</span><span><i style="background:var(--c3)"></i>Invested</span></div><div class="fig"><svg id="gch"></svg></div></div>
+  <div class="panel"><h3>Where the money is</h3><p class="note" style="margin:6px 0 12px">Share of amount invested</p><div class="rows" id="alloc"></div>
+   <h3 style="margin-top:20px">Real profit by scheme</h3><p class="note" style="margin:6px 0 12px">After inflation, vs amount invested</p><div class="rows" id="prof"></div></div>
+ </div>
+ <div class="panel" style="margin-top:16px"><h3 style="margin-bottom:10px">Year by year</h3><div class="scroll"><table id="yr"></table></div>
+ <p class="note" style="margin-top:10px">In hand = principal / balance + savings pot at year end. Real value = in hand ÷ inflation from the start year to that year.</p></div>
+</div></main>
+
+<style>
+.flt{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{min-height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{background:var(--sea);color:#fff;border-color:var(--sea)}
+#q{width:220px;min-height:40px}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--card)}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{background:var(--sea);color:#fff;font-weight:600}th:first-child,td:first-child{text-align:left}
+tr.tot td{font-weight:700}#list tbody tr[data-id]{cursor:pointer}#list tbody tr[data-id]:hover td{background:var(--in)}
+td.act{display:flex;gap:6px;justify-content:flex-end}
+.empty{padding:28px;text-align:center;background:var(--card);border:1px dashed var(--line);border-radius:12px}
+</style>
+<main data-page="schemes" class="band" hidden><div class="wrap">
+ <div class="ph"><h2>Schemes</h2><div class="flt"><input id="q" type="search" placeholder="Search name"><button class="btn pri" data-a="add">+ Add scheme</button></div></div>
+ <div class="flt" id="chips" style="margin-bottom:12px"></div>
+ <div class="scroll" id="listW" style="border-radius:12px"></div>
+</div></main>
+
+<style>
+.ibar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px}
+.infy{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+.infy label{font-size:13px}.infy label.est input{border-style:dashed}.infy label.ed input{border-color:var(--pink)}
+</style>
+<main data-page="settings" class="band" hidden><div class="wrap">
+ <div class="ph"><div><h2>Settings</h2><p class="note">Start year and inflation apply to every scheme.</p></div></div>
+ <div class="panel">
+ <div class="ibar">
+  <label class="f" style="width:130px">Start year<select id="start"></select></label>
+  <label class="f" style="width:160px">Future inflation %<input id="fut" type="number" step="0.1" inputmode="decimal"></label>
+  <button class="btn" id="gov">Reset to official data</button>
+  <button class="btn" id="reset">Reset everything</button>
+ </div>
+ <div class="infy" id="infy"></div>
+ <p class="note" style="margin-top:10px">2006–2025: World Bank (India CPI). Dashed = estimate, pink = edited by you.</p>
+ </div>
+</div></main>
+
+<style>
+.ov{position:fixed;inset:0;background:rgb(6 24 44/.6);display:none;z-index:9}.ov.on{display:block}
+.dr{position:fixed;z-index:10;inset:0;margin:auto;width:min(1080px,calc(100% - 24px));height:min(860px,calc(100% - 24px));background:var(--bg);border-radius:16px;display:none;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgb(0 0 0/.35)}
+.dr.on{display:flex}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:var(--sea);color:#fff}
+.dh h3{font-size:20px;font-weight:600}.dh .btn{background:none;color:#fff;border-color:#1d3a5c}
+.db{flex:1;overflow-y:auto;padding:16px 18px;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:0 16px;align-content:start}
+.db>fieldset{grid-column:1}.db>fieldset.res{grid-column:2;grid-row:1/span 20;position:sticky;top:0;align-self:start}
+@media(max-width:760px){.db{grid-template-columns:minmax(0,1fr)}.db>fieldset.res{grid-column:1;grid-row:auto;position:static}.dr{width:100%;height:100%;border-radius:0}}
+.df{display:flex;gap:10px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line);background:var(--card)}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 14px;background:var(--card)}
+legend{font-weight:600;padding:0 6px}
+.fs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.fs input:disabled{opacity:1;background:transparent;border-style:dashed;font-weight:700}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+.out{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.out div{background:var(--in);border-radius:10px;padding:8px 10px}.out dt{color:var(--mute);font-size:13px}.out dd{margin:0;font-size:17px;font-weight:600}
+.out .big{background:var(--sea);color:#fff}.out .big dt{color:#b9cde3}.out .big dd{font-size:20px}.out .note{grid-column:1/-1;background:none;padding:0}
+</style>
+<div class="ov" id="ov"></div>
+<section class="dr" id="dr" role="dialog" aria-modal="true" aria-labelledby="dt">
+ <div class="dh"><h3 id="dt">Edit scheme</h3><button class="btn sm" id="dx" aria-label="Close">Close</button></div>
+ <div class="db" id="db"></div>
+ <div class="df"><button class="btn" id="dDel">Delete</button><span style="flex:1"></span><button class="btn" id="dCancel">Cancel</button><button class="btn pri" id="dSave">Save</button></div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const HIST={2006:5.80,2007:6.37,2008:8.35,2009:10.88,2010:11.99,2011:8.91,2012:9.48,2013:10.02,2014:6.67,2015:4.91,2016:4.95,2017:3.33,2018:3.94,2019:3.73,2020:6.62,2021:5.13,2022:6.70,2023:5.65,2024:4.95,2025:2.40};
+const NOW=new Date().getFullYear();
+const TYPES={payout:'Interest paid out (MIS/SCSS)',cumulative:'Lump sum at maturity (FD/NSC/KVP)',recurring:'Regular deposits (PPF/RD/SIP)',savings:'Savings account'};
+const SHORT={payout:'Payout',cumulative:'Lump sum',recurring:'Deposits',savings:'Savings'};
+const HINT={payout:'Interest comes to you every month/quarter. Principal comes back at maturity. Unspent interest goes into a savings pot (RD/FD).',cumulative:'Nothing paid out in between. Interest compounds and you get everything at maturity.',recurring:'Start balance (can be 0) plus a fixed deposit every month or year, e.g. PPF, RD, SIP.',savings:'Money sits in the account and earns a small rate. You can withdraw every month.'};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const base={freq:1,comp:3,contrib:0,cf:'m',sm:'fixed',spend:0,rr:6.7,solve:'none',tgt:0,tk:'today',vary:false,ry:{}};
+const DEF=()=>({start:NOW,fut:5,inf:{},theme:'',schemes:[
+ {...base,id:uid(),name:'MIS (Post Office)',type:'payout',amt:100000,rate:7.4,years:5,spend:117},
+ {...base,id:uid(),name:'SCSS',type:'payout',amt:100000,rate:8.2,years:5,freq:3,spend:183}]});
+let S;try{S=JSON.parse(localStorage.getItem('invcalc2'))}catch(e){}
+if(!S||!Array.isArray(S.schemes))S=DEF();
+S.schemes=S.schemes.map(x=>({...base,...x,ry:x.ry||{}}));
+const save=()=>{try{localStorage.setItem('invcalc2',JSON.stringify(S))}catch(e){}};
+const n=v=>{const x=parseFloat(v);return isFinite(x)?x:0};
+const R=x=>(x<0?'−':'')+'₹'+Math.round(Math.abs(x)).toLocaleString('en-IN');
+const L=x=>{const a=Math.abs(x),s=x<0?'−':'';return a>=1e7?s+'₹'+(a/1e7).toFixed(2)+' Cr':a>=1e5?s+'₹'+(a/1e5).toFixed(2)+' L':s+'₹'+Math.round(a).toLocaleString('en-IN')};
+const infOf=cy=>S.inf[cy]!=null&&S.inf[cy]!==''?n(S.inf[cy]):HIST[cy]!=null?HIST[cy]:n(S.fut);
+const factor=yrs=>{let f=1;for(let y=0;y<Math.ceil(yrs);y++)f*=1+infOf(+S.start+y)/100;return f};
+const maxYears=()=>Math.max(1,...S.schemes.map(s=>Math.ceil(n(s.years))));
+const rateY=(s,i)=>s.vary&&s.ry[i]!=null&&s.ry[i]!==''?n(s.ry[i]):n(s.rate);
+const applyTheme=()=>{const r=document.documentElement;S.theme?r.setAttribute('data-theme',S.theme):r.removeAttribute('data-theme');$('theme').value=S.theme||''};
+
+function sim(s,spendM,amt){
+ const A=amt??n(s.amt),months=Math.max(1,Math.round(n(s.years)*12)),rm=n(s.rr)/1200;
+ const fq=Math.max(1,+s.freq||1),cp=Math.max(1,+s.comp||3);
+ let pot=0,spent=0,inc=0,bal=A,inv=A;const yrs=[];let yi=0,ys=0;
+ for(let m=1;m<=months;m++){
+  const rate=rateY(s,Math.ceil(m/12)-1)/100;pot*=1+rm;
+  if(s.type==='payout'){if(m%fq===0){const i=A*rate*fq/12,sp=spendM*fq;pot+=i-sp;spent+=sp;inc+=i;yi+=i;ys+=sp}}
+  else if(s.type==='cumulative'){if(m%cp===0)bal*=1+rate*cp/12}
+  else if(s.type==='recurring'){if(s.cf==='m'||m%12===1){bal+=n(s.contrib);inv+=n(s.contrib)}bal*=Math.pow(1+rate,1/12)}
+  else{bal*=1+rate/12;const sp=Math.min(spendM,Math.max(bal,0));bal-=sp;spent+=sp;ys+=sp}
+  if(m%12===0||m===months){yrs.push({inc:yi,sp:ys,pot,bal:s.type==='payout'?A:bal});yi=0;ys=0}
+ }
+ const mat=s.type==='payout'?A:bal,haath=mat+pot,F=factor(n(s.years)),today=haath/F;
+ return{amt:A,inv,inc,spent,pot,mat,haath,grand:haath+spent,today,gain:today-inv,F,yrs};
+}
+const canSpend=s=>s.type==='payout'||s.type==='savings';
+function bs(fn,lo,hi,up){for(let i=0;i<60;i++){const m=(lo+hi)/2;(fn(m)<0)===up?lo=m:hi=m}return(lo+hi)/2}
+function calc(s){
+ let amt=n(s.amt),sp=canSpend(s)?n(s.spend):0,warn='';
+ const met=r=>s.tk==='haath'?r.haath:r.today,T=n(s.tgt);
+ if(s.solve==='amt'&&T>0){amt=bs(a=>met(sim(s,sp,a))-T,0,T*20+1e6,true)}
+ else if(s.solve==='spend'&&canSpend(s)&&T>0){
+  if(met(sim(s,0,amt))<T){sp=0;warn='Target not reachable even with zero spending.'}
+  else sp=bs(x=>T-met(sim(s,x,amt)),0,amt/12+1e5,true)}
+ else if(s.sm==='auto'&&canSpend(s)&&s.solve!=='spend'){
+  if(sim(s,0,amt).gain<0){sp=0;warn='At this rate, value is lost even with zero spending.'}
+  else sp=bs(x=>-sim(s,x,amt).gain,0,amt/12+1e5,true)}
+ const r=sim(s,sp,amt);return{...r,sp,mi:s.type==='payout'?amt*rateY(s,0)/1200:0,warn};
+}
+
+/* ---------- editor drawer ---------- */
+let D=null,isNew=false;
+const opt=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}"${String(k)===String(v)?' selected':''}>${t}</option>`).join('');
+const fld=(k,lab,dis)=>`<label class="f">${lab}<input data-k="${k}" type="number" inputmode="decimal" step="any" value="${esc(D[k])}"${dis?' disabled':''}></label>`;
+const sel=(k,lab,o)=>`<label class="f">${lab}<select data-k="${k}">${opt(o,D[k])}</select></label>`;
+function formHTML(){
+ const s=D,t=s.type,sv=s.solve;
+ let h=`<fieldset><legend>Basics</legend><div class="fs"><label class="f" style="grid-column:1/-1">Scheme name<input data-k="name" value="${esc(s.name)}"></label>${sel('type','Type',TYPES)}
+ ${fld('amt',(t==='recurring'?'Start balance':'Amount')+(sv==='amt'?' (solved)':' (₹)'),sv==='amt')}${fld('years','Years')}</div><p class="hint">${HINT[t]}</p></fieldset>`;
+ h+=`<fieldset><legend>Interest</legend><div class="fs">${fld('rate',s.vary?'Default rate %':'Rate % / year')}${sel('vary','Rate',{false:'Same every year',true:'Different each year'})}`;
+ if(t==='payout')h+=sel('freq','Interest paid',{1:'Monthly',3:'Quarterly',6:'Half-yearly',12:'Yearly'});
+ if(t==='cumulative')h+=sel('comp','Compounding',{3:'Quarterly',12:'Yearly',1:'Monthly'});
+ h+='</div>';
+ if(s.vary)h+='<div class="infy" style="margin-top:10px">'+Array.from({length:Math.max(1,Math.ceil(n(s.years)))},(_,i)=>`<label class="f">${+S.start+i} %<input data-ry="${i}" type="number" step="0.01" inputmode="decimal" value="${esc(rateY(s,i))}"></label>`).join('')+'</div><p class="hint">MIS, SCSS and FD lock the rate on deposit day in real life; use this for savings, PPF or RD.</p>';
+ h+='</fieldset>';
+ if(t==='recurring')h+=`<fieldset><legend>Deposits</legend><div class="fs">${fld('contrib','Deposit each time (₹)')}${sel('cf','Deposit every',{m:'Month',y:'Year'})}</div></fieldset>`;
+ if(canSpend(s)){h+=`<fieldset><legend>${t==='savings'?'Withdrawals':'Spending'}</legend><div class="fs">`;
+  if(sv!=='spend')h+=sel('sm','Mode',{fixed:'I will enter',auto:'Keep value (auto)'});
+  h+=fld('spend',(t==='savings'?'Withdraw ₹/month':'Spend ₹/month')+(sv==='spend'||s.sm==='auto'?' (solved)':''),sv==='spend'||s.sm==='auto');
+  if(t==='payout')h+=fld('rr','Unspent goes to RD/FD at %');
+  h+='</div></fieldset>'}
+ const so={none:'Off',amt:'Amount needed'};if(canSpend(s))so.spend='Max spending';
+ h+=`<fieldset><legend>Reverse (work back from a target)</legend><div class="fs">${sel('solve','Find',so)}`;
+ if(sv!=='none')h+=fld('tgt','Target (₹)')+sel('tk','Target is',{today:`Real value (${S.start} ₹)`,haath:'In hand at end'});
+ h+='</div></fieldset><fieldset class="res"><legend>Result (live)</legend><dl class="out" id="dOut"></dl></fieldset>';
+ return h;
+}
+function outHTML(s,c){
+ const r=(a,b,cl='')=>`<div class="${cl}"><dt>${a}</dt><dd class="num">${b}</dd></div>`,y0=+S.start,y1=y0+Math.ceil(n(s.years));let h='';
+ h+=r(`Invested (${y0})`,L(c.inv));
+ if(s.type==='payout')h+=r('Income / month',R(c.mi))+r('Spend / month',R(c.sp))+r('Saved / month',R(c.mi-c.sp))+r(`Savings pot (${n(s.rr)}%)`,L(c.pot));
+ if(s.type==='savings')h+=r('Withdrawn / month',R(c.sp));
+ h+=r(s.type==='payout'?'Principal returned':'Maturity value',L(c.mat));
+ if(c.spent)h+=r('Total spent',L(c.spent));
+ h+=r('Grand total (all received)',L(c.grand),'big')+r(`In hand (${y1})`,L(c.haath))+r(`Real value in ${y0} ₹`,L(c.today),'big')+r(`Real profit vs ${y0}`,`<span class="${c.gain>=0?'good':'bad'}">${(c.gain>=0?'+':'')+L(c.gain)}</span>`);
+ h+=`<p class="note">${L(c.haath)} in ${y1} is worth ${L(c.today)} in ${y0} money (inflation ${y0}–${y1-1}: ×${c.F.toFixed(3)}). Profit = real value − invested.</p>`;
+ if(s.type==='payout'&&c.pot<0)h+=`<p class="note bad">Spending is more than interest, so principal is shrinking.</p>`;
+ if(c.warn)h+=`<p class="note bad">${c.warn}</p>`;
+ return h;
+}
+function drawForm(focusKey){
+ const db=$('db'),top=db.scrollTop;db.innerHTML=formHTML();db.scrollTop=top;drawOut();
+ if(focusKey)db.querySelector(focusKey)?.focus({preventScroll:true});
+}
+function drawOut(){const c=calc(D);$('dOut').innerHTML=outHTML(D,c);
+ const a=$('db').querySelector('[data-k="amt"]');if(a&&a.disabled)a.value=Math.round(c.amt);
+ const p=$('db').querySelector('[data-k="spend"]');if(p&&p.disabled)p.value=Math.round(c.sp)}
+let lastFocus=null;
+function openEd(id){
+ lastFocus=document.activeElement;isNew=!id;
+ D=id?JSON.parse(JSON.stringify(S.schemes.find(x=>x.id===id))):{...base,ry:{},id:uid(),name:'',type:'payout',amt:100000,rate:7.4,years:5};
+ $('dt').textContent=isNew?'Add scheme':'Edit scheme';$('dDel').style.display=isNew?'none':'';
+ $('ov').classList.add('on');$('dr').classList.add('on');document.body.style.overflow='hidden';
+ $('db').scrollTop=0;drawForm('[data-k="name"]');
+}
+function closeEd(){$('ov').classList.remove('on');$('dr').classList.remove('on');document.body.style.overflow='';D=null;lastFocus?.focus?.({preventScroll:true})}
+$('db').addEventListener('input',e=>{
+ if(!D)return;
+ if(e.target.dataset.ry!=null){D.ry[e.target.dataset.ry]=e.target.value;drawOut();return}
+ const k=e.target.dataset.k;if(!k)return;
+ D[k]=k==='vary'?e.target.value==='true':e.target.value;
+ if(e.target.tagName==='SELECT'||(k==='years'&&D.vary))drawForm(`[data-k="${k}"]`);else drawOut();
+});
+$('dSave').onclick=()=>{
+ if(!String(D.name).trim()){D.name=SHORT[D.type]+' scheme'}
+ const c=calc(D);if(D.solve==='amt')D.amt=Math.round(c.amt);
+ const i=S.schemes.findIndex(x=>x.id===D.id);i<0?S.schemes.push(D):S.schemes[i]=D;
+ const nm=D.name;closeEd();renderAll();flash(`Saved "${nm}".`);
+};
+$('dCancel').onclick=closeEd;$('dx').onclick=closeEd;$('ov').onclick=closeEd;
+$('dDel').onclick=()=>{const id=D.id;closeEd();del(id)};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&D)closeEd()});
+
+/* ---------- list + dashboard ---------- */
+let filt='all',q='';
+const flash=(t,undoFn)=>{const m=$('msg');m.textContent=t;if(undoFn){const b=document.createElement('button');b.className='btn sm';b.textContent='Undo';b.style.marginLeft='8px';b.onclick=()=>{undoFn();renderAll();m.textContent=''};m.append(b)}};
+function del(id){const i=S.schemes.findIndex(x=>x.id===id);if(i<0)return;const gone=S.schemes.splice(i,1)[0];renderAll();flash(`Removed "${gone.name}".`,()=>S.schemes.splice(i,0,gone))}
+function dup(id){const s=S.schemes.find(x=>x.id===id);const c={...JSON.parse(JSON.stringify(s)),id:uid(),name:s.name+' (copy)'};S.schemes.splice(S.schemes.indexOf(s)+1,0,c);renderAll();flash(`Copied "${s.name}".`)}
+function renderChips(){const cnt=t=>S.schemes.filter(s=>t==='all'||s.type===t).length;
+ $('chips').innerHTML=[['all','All'],...Object.entries(SHORT)].map(([k,v])=>`<button class="chip" data-f="${k}" aria-pressed="${filt===k}">${v} (${cnt(k)})</button>`).join('')}
+let last=[];
+function renderAll(){
+ last=S.schemes.map(s=>({s,c:calc(s)}));
+ const T=k=>last.reduce((a,x)=>a+x.c[k],0),mi=T('mi'),sp=last.reduce((a,x)=>a+(x.s.type==='payout'?x.c.sp:0),0),y0=+S.start,y1=y0+maxYears();
+ $('cmp').textContent=`Money invested in ${y0} vs what you hold by ${y1}, converted back to ${y0} rupees using each year's inflation.`;
+ renderChips();
+ const rows=last.filter(({s})=>(filt==='all'||s.type===filt)&&s.name.toLowerCase().includes(q));
+ if(!S.schemes.length)$('listW').innerHTML='<div class="empty"><p>No schemes yet.</p><button class="btn pri" data-a="add">+ Add your first scheme</button></div>';
+ else if(!rows.length)$('listW').innerHTML='<div class="empty">No scheme matches this filter.</div>';
+ else{const tr=rows.map(({s,c})=>`<tr data-id="${s.id}"><td><b>${esc(s.name)}</b></td><td>${SHORT[s.type]}</td><td class="num">${R(c.inv)}</td><td class="num">${s.vary?'varies':esc(n(s.rate))+'%'}</td><td class="num">${esc(n(s.years))}</td><td class="num">${R(c.mi)}</td><td class="num">${R(c.sp)}</td><td class="num">${R(c.grand)}</td><td class="num">${R(c.haath)}</td><td class="num">${R(c.today)}</td><td class="num ${c.gain>=0?'good':'bad'}">${(c.gain>=0?'+':'')+R(c.gain)}</td><td class="act"><button class="btn sm" data-a="edit">Edit</button><button class="btn sm" data-a="dup">Copy</button><button class="btn sm" data-a="del">Delete</button></td></tr>`).join('');
+  const sum=k=>rows.reduce((a,x)=>a+x.c[k],0);
+  $('listW').innerHTML=`<table id="list"><thead><tr><th>Scheme</th><th>Type</th><th>Invested</th><th>Rate</th><th>Years</th><th>Income/mo</th><th>Spend/mo</th><th>Grand total</th><th>In hand</th><th>Real value (${y0} ₹)</th><th>Real profit</th><th></th></tr></thead><tbody>${tr}<tr class="tot"><td>Total</td><td></td><td class="num">${R(sum('inv'))}</td><td></td><td></td><td class="num">${R(sum('mi'))}</td><td class="num">${R(rows.reduce((a,x)=>a+x.c.sp,0))}</td><td class="num">${R(sum('grand'))}</td><td class="num">${R(sum('haath'))}</td><td class="num">${R(sum('today'))}</td><td class="num">${R(sum('gain'))}</td><td></td></tr></tbody></table>`}
+ const yr=yearRows();
+ $('yr').innerHTML='<thead><tr>'+yr[0].map(h=>`<th>${esc(h)}</th>`).join('')+'</tr></thead><tbody>'+yr.slice(1).map(r=>'<tr>'+r.map((v,j)=>`<td class="num">${j<2?esc(v):R(v)}</td>`).join('')+'</tr>').join('')+'</tbody>';
+ renderDash(y0,y1);
+ save();
+}
+$('listW').addEventListener('click',e=>{
+ const a=e.target.closest('[data-a]')?.dataset.a;if(a==='add')return openEd();
+ const tr=e.target.closest('tr[data-id]');if(!tr)return;const id=tr.dataset.id;
+ if(a==='del')del(id);else if(a==='dup')dup(id);else openEd(id);
+});
+$('chips').addEventListener('click',e=>{const f=e.target.closest('[data-f]');if(f){filt=f.dataset.f;renderAll()}});
+$('q').addEventListener('input',e=>{q=e.target.value.toLowerCase();renderAll()});
+document.addEventListener('click',e=>{if(e.target.closest('[data-a="add"]')&&!e.target.closest('#listW'))openEd()});
+const PAGES=['dashboard','schemes','settings'];
+function route(){const p=PAGES.includes(location.hash.slice(1))?location.hash.slice(1):'dashboard';document.querySelectorAll('[data-page]').forEach(m=>m.hidden=m.dataset.page!==p);document.querySelectorAll('[data-nav]').forEach(a=>a.dataset.nav===p?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(p==='dashboard')drawChart()}
+addEventListener('hashchange',route);
+
+
+function renderDash(y0,y1){
+ const T=k=>last.reduce((a,x)=>a+x.c[k],0),inv=T('inv'),today=T('today'),gain=T('gain'),mi=T('mi'),sp=last.reduce((a,x)=>a+(x.s.type==='payout'?x.c.sp:0),0),yrs=maxYears();
+ const F=factor(yrs),avgInf=(Math.pow(F,1/yrs)-1)*100,realR=inv>0&&today>0?(Math.pow(today/inv,1/yrs)-1)*100:0;
+ const k=[[`Invested (${y0})`,L(inv),S.schemes.length+' schemes'],['Income / month',R(mi),'spend '+R(sp)+' · saved '+R(mi-sp)],[`In hand (by ${y1})`,L(T('haath')),'grand total '+L(T('grand'))],[`Real value (${y0} ₹)`,L(today),'real profit '+(gain>=0?'+':'')+L(gain),'hi'],['Real return / yr',(realR>=0?'+':'')+realR.toFixed(2)+'%','after inflation'],['Avg inflation / yr',avgInf.toFixed(2)+'%',`${y0}–${y1-1}`]];
+ $('kpis').innerHTML=k.map(([a,b,c,h])=>`<div class="kpi ${h||''}"><span>${a}</span><b class="num">${b}</b><small>${c}</small></div>`).join('');
+ const mx=Math.max(1,...last.map(x=>x.c.inv));
+ $('alloc').innerHTML=last.length?last.map(({s,c})=>`<div class="rw"><span class="nm">${esc(s.name)}</span><span class="tr"><span class="br" style="display:block;width:${(c.inv/inv*100||0).toFixed(1)}%"></span></span><span class="num">${(c.inv/inv*100||0).toFixed(0)}% · ${L(c.inv)}</span></div>`).join(''):'<p class="note">No schemes yet.</p>';
+ const mg=Math.max(1,...last.map(x=>Math.abs(x.c.gain)));
+ $('prof').innerHTML=last.map(({s,c})=>`<div class="rw"><span class="nm">${esc(s.name)}</span><span class="tr"><span class="br" style="display:block;width:${(Math.abs(c.gain)/mg*100).toFixed(1)}%;background:${c.gain>=0?'var(--good)':'var(--bad)'}"></span></span><span class="num ${c.gain>=0?'good':'bad'}">${(c.gain>=0?'+':'')+L(c.gain)}</span></div>`).join('');
+ drawChart();
+}
+function drawChart(){
+ const s=$('gch');if(!s||!s.clientWidth)return;const W=s.clientWidth,H=s.clientHeight,yr=yearRows().slice(1);
+ const inv=last.reduce((a,x)=>a+x.c.inv,0);const pts=[{y:+S.start,h:inv,r:inv},...yr.map(r=>({y:r[0]+1,h:r[4],r:r[5]}))];
+ const pl=W<520?44:64,pr=14,pt=12,pb=28,mx=Math.max(1,...pts.map(p=>Math.max(p.h,p.r,inv)))*1.08;
+ const X=i=>pl+(W-pl-pr)*(pts.length>1?i/(pts.length-1):0),Y=v=>pt+(H-pt-pb)*(1-v/mx);
+ const line=(k,c,d)=>`<polyline fill="none" stroke="${c}" stroke-width="2.5" ${d?'stroke-dasharray="5 5"':''} points="${pts.map((p,i)=>X(i).toFixed(1)+','+Y(k==='i'?inv:p[k]).toFixed(1)).join(' ')}"/>`;
+ let g='';for(let i=0;i<=4;i++){const v=mx*i/4,y=Y(v);g+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${pl-6}" y="${y+4}" text-anchor="end" font-size="11" fill="var(--mute)">${L(v).replace('₹','')}</text>`}
+ const step=Math.ceil(pts.length/(W<520?5:10));pts.forEach((p,i)=>{if(i%step===0||i===pts.length-1)g+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--mute)">${p.y}</text>`});
+ const lp=pts[pts.length-1];
+ s.innerHTML=g+line('i','var(--c3)',1)+line('h','var(--c1)')+line('r','var(--c2)')+pts.map((p,i)=>`<circle cx="${X(i)}" cy="${Y(p.h)}" r="3" fill="var(--c1)"/><circle cx="${X(i)}" cy="${Y(p.r)}" r="3" fill="var(--c2)"/>`).join('');
+}
+/* ---------- inflation ---------- */
+function renderInf(){
+ $('start').innerHTML=Array.from({length:NOW+10-2006+1},(_,i)=>2006+i).map(y=>`<option${y==S.start?' selected':''}>${y}</option>`).join('');
+ $('fut').value=S.fut;
+ $('infy').innerHTML=Array.from({length:maxYears()},(_,i)=>{const cy=+S.start+i,ed=S.inf[cy]!=null&&S.inf[cy]!=='',est=!ed&&HIST[cy]==null;
+  return `<label class="f${ed?' ed':''}${est?' est':''}">${cy}${est?' (est.)':''}<input data-y="${cy}" type="number" step="0.01" inputmode="decimal" value="${esc(ed?S.inf[cy]:infOf(cy))}"></label>`}).join('');
+}
+function yearRows(){
+ const my=maxYears(),out=[['Year','Inflation %','Interest received','Spent','In hand (year end)',`Real value (${S.start} ₹)`]];let F=1;
+ for(let y=1;y<=my;y++){const cy=+S.start+y-1;F*=1+infOf(cy)/100;let inc=0,sp=0,h=0;
+  for(const {c} of last){if(y>c.yrs.length){h+=c.haath;continue}const r=c.yrs[y-1];inc+=r.inc;sp+=r.sp;h+=r.pot+r.bal}
+  out.push([cy,infOf(cy),inc,sp,h,h/F])}
+ return out;
+}
+function sumRows(){
+ const h=['Scheme','Type','Invested','Rate %','Years','Income/month','Spend/month','Saved/month','Savings pot','Maturity','Total spent','Grand total','In hand',`Real value (${S.start} Rs)`,'Real profit'];
+ const rows=last.map(({s,c})=>[s.name,SHORT[s.type],c.inv,s.vary?'varies':n(s.rate),n(s.years),c.mi,c.sp,s.type==='payout'?c.mi-c.sp:0,c.pot,c.mat,c.spent,c.grand,c.haath,c.today,c.gain]);
+ const t=['Total','',...h.slice(2).map((_,i)=>i===1||i===2?'':rows.reduce((a,r)=>a+r[i+2],0))];
+ return[h,...rows,t];
+}
+$('start').onchange=e=>{S.start=+e.target.value;renderInf();renderAll()};
+$('fut').oninput=e=>{S.fut=e.target.value;renderInf();renderAll()};
+$('theme').onchange=e=>{S.theme=e.target.value;applyTheme();save()};
+$('gov').onclick=()=>{const old=S.inf;S.inf={};renderInf();renderAll();flash('Inflation reset to official data.',()=>{S.inf=old;renderInf()})};
+$('infy').addEventListener('input',e=>{const y=e.target.dataset.y;if(y!=null&&e.target.value!==''){S.inf[y]=e.target.value;renderAll()}});
+$('infy').addEventListener('change',e=>{const y=e.target.dataset.y;if(y==null)return;const v=e.target.value;if(v===''||(HIST[y]!=null&&n(v)===HIST[y]))delete S.inf[y];else S.inf[y]=v;renderInf();renderAll()});
+$('reset').onclick=()=>{const old=JSON.stringify(S);S=DEF();applyTheme();renderInf();renderAll();route();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+new ResizeObserver(()=>drawChart()).observe($('gch'));flash('Everything reset.',()=>{S=JSON.parse(old);applyTheme();renderInf()})};
+
+/* ---------- exports ---------- */
+
+async function give(filename,blob){
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.append(a);a.click();a.remove();flash(filename+' download started.')}catch(e){flash('Downloads are not allowed in this view.')}
+}
+const loadJs=src=>new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.append(s)});
+const plain=v=>typeof v==='number'?Math.round(v*100)/100:v;
+const stamp=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+$('xCsv').onclick=()=>{const qq=v=>{v=String(plain(v));return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const txt=[...sumRows(),[],...yearRows()].map(r=>r.map(qq).join(',')).join('\n');give('investment-'+stamp()+'.csv',new Blob(['﻿'+txt],{type:'text/csv'}))};
+$('xXls').onclick=async()=>{flash('Building Excel…');try{await loadJs('lib/xlsx.full.min.js');
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sumRows().map(r=>r.map(plain))),'Schemes');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(yearRows().map(r=>r.map(plain))),'Year by year');
+ give('investment-'+stamp()+'.xlsx',new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}catch(e){flash('Could not load Excel library.')}};
+$('xPdf').onclick=async()=>{flash('Building PDF…');try{await loadJs('lib/jspdf.umd.min.js');await loadJs('lib/jspdf.plugin.autotable.min.js');
+ const doc=new jspdf.jsPDF({orientation:'landscape',unit:'pt',format:'a4'});const f=v=>typeof v==='number'?Math.round(v).toLocaleString('en-IN'):String(v);
+ doc.setFontSize(16);doc.text('Investment calculator ('+stamp()+')',40,40);doc.setFontSize(10);doc.text('Amounts in Rs. Start year '+S.start+'. Inflation: World Bank CPI by year + estimates.',40,58);
+ const s=sumRows(),y=yearRows(),st={fontSize:8,halign:'right'},hs={fillColor:[10,37,64]};
+ doc.autoTable({head:[s[0]],body:s.slice(1).map(r=>r.map((v,j)=>j===3||j===4?String(v):f(v))),startY:72,styles:st,headStyles:hs,columnStyles:{0:{halign:'left'},1:{halign:'left'}}});
+ doc.autoTable({head:[y[0]],body:y.slice(1).map(r=>r.map((v,j)=>j<2?String(v):f(v))),startY:doc.lastAutoTable.finalY+24,styles:st,headStyles:hs});
+ give('investment-'+stamp()+'.pdf',doc.output('blob'))}catch(e){flash('Could not load PDF library.')}};
+
+applyTheme();renderInf();renderAll();route();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+new ResizeObserver(()=>drawChart()).observe($('gch'));
+}
+</script>
+</body>
+</html>
